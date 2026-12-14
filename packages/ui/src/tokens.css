@@ -1,0 +1,71 @@
+/* Tokens aprobados en la Fase 3. La marca es provisional: cambiar aquí, nunca en los componentes. */
+:root {
+  --bg: #fbf7f0;
+  --surface: #ffffff;
+  --ink: #2b2118;
+  --ink-muted: #5e4e41;
+  --primary: #b23a1c;
+  --on-primary: #ffffff;
+  --trust: #4a6428;
+  --on-trust: #ffffff;
+  --warn-ink: #7a4b00;
+  --warn-bg: #fff1d6;
+  --danger: #b42318;
+  --info: #1d5c8a;
+  --field-border: #8c7b6a;
+  --border: #e6dccb;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #171310;
+  --surface: #211b16;
+  --ink: #f5ede0;
+  --ink-muted: #c9bba8;
+  --primary: #f08a6a;
+  --on-primary: #171310;
+  --trust: #a9c77a;
+  --on-trust: #171310;
+  --warn-ink: #f2c46b;
+  --warn-bg: #3a2a10;
+  --danger: #ff8a80;
+  --info: #7db8e8;
+  --field-border: #8f8070;
+  --border: #3a3028;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #171310;
+    --surface: #211b16;
+    --ink: #f5ede0;
+    --ink-muted: #c9bba8;
+    --primary: #f08a6a;
+    --on-primary: #171310;
+    --trust: #a9c77a;
+    --on-trust: #171310;
+    --warn-ink: #f2c46b;
+    --warn-bg: #3a2a10;
+    --danger: #ff8a80;
+    --info: #7db8e8;
+    --field-border: #8f8070;
+    --border: #3a3028;
+    color-scheme: dark;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

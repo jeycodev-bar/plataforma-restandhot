@@ -1,0 +1,10 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "minimumReleaseAge": "14 days",
+  "ignoreUnstable": true,
+  "packageRules": [
+    { "matchPackageNames": ["prisma", "@prisma/client", "@prisma/adapter-pg"], "groupName": "prisma", "rangeStrategy": "pin" },
+    { "matchPackageNames": ["typescript"], "allowedVersions": "<6.1.0" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "comment": "Excepciones documentadas a la prohibición de versiones pre-lanzamiento. Cada entrada exige motivo y NO puede ser dependencia de runtime de producción.",
+  "allow": [
+    {
+      "pattern": "@visx/",
+      "via": "prisma -> @prisma/studio-core -> @visx/*",
+      "reason": "Transitiva de la CLI de Prisma (interfaz de Prisma Studio). `prisma` es devDependency de apps/api; verificado con scripts/lock-who.mjs el 2026-12-12. Debe NO estar en la imagen de producción (ver docs/operations/first-run.md).",
+      "runtime": false
+    }
+  ]
+}

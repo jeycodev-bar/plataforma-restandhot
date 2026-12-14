@@ -1,0 +1,14 @@
+# Evita enviar secretos y archivos pesados al contexto de build de Docker.
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+**/generated
+.env
+.env.*
+!.env.example
+backups
+playwright-report
+test-results
+docs

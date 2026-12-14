@@ -1,0 +1,268 @@
+# Validación de infraestructura (Fase 4): procedimiento
+
+**Entorno principal: Windows PowerShell**, desde la raíz del repo (carpeta con `pnpm-workspace.yaml`).
+Última actualización: 2026-12-12. Cada paso declara su efecto con una etiqueta:
+
+| Etiqueta | Significado |
+|---|---|
+| `[LECTURA]` | No modifica archivos ni la base de datos. |
+| `[ARCHIVOS]` | Crea o edita archivos del repo. No toca la base de datos. |
+| `[BD]` | Escribe en PostgreSQL. Se indica si es reversible. |
+| `[PROHIBIDO]` | No ejecutar sin autorización expresa del responsable. |
+
+## 0. Estado real
+
+Verificado por el cliente en su máquina (2026-12-12):
+
+- [x] Docker Engine 29.10.1 y Compose v5.8.1.
+- [x] Imágenes `postgis/postgis:17-3.5` y `axllent/mailpit:v1.29.3` descargadas; `plataforma-db-1` y `plataforma-mailpit-1` saludables.
+- [x] PostgreSQL 17.5 (x86_64) accesible desde PowerShell en `localhost:5432`.
+- [x] Prisma 7.10.1 carga `prisma.config.ts` y `schema.prisma`; `prisma migrate status` conecta (código de salida 1 por migración pendiente).
+- [x] Node 24.22.3, TypeScript 6.0.3, `prisma generate`, `typecheck`, `lint`, `format`, `test`, `deps:stable`.
+- [x] En disco existe solo `20261212000000_extensions`; **no está aplicada**. No existen `_prisma_migrations` ni `audit_log`.
+- [x] En la base `plataforma` la imagen ya instaló `postgis`, `postgis_topology`, `postgis_tiger_geocoder` y `fuzzystrmatch`, y existe `public.spatial_ref_sys`.
+- [x] `pg_trgm`, `unaccent` y `btree_gist` están disponibles, aún no instaladas.
+
+- [x] Pasos 1 a 3 ejecutados (2026-12-12): base `plataforma_app` vacía creada, `.env` apuntando a ella, extensiones aplicadas con `migrate deploy` y `foundation` creada, inspeccionada y aplicada. `migrate status`: 2 migraciones, esquema al día.
+
+**Pendiente (no se da por hecho nada de esto):** trigger de auditoría y sus pruebas, API local, imagen Docker, walking skeleton, respaldo/restauración, Neon y CI real.
+
+## 1. Reglas de seguridad de esta validación
+
+- `[PROHIBIDO]` `prisma migrate reset`, `prisma db push`, `docker compose down -v`, `docker volume rm`, `docker system prune --volumes`, `DROP DATABASE` sobre una base que no sea de prueba creada en este documento.
+- Si Prisma pregunta si desea **reiniciar (reset) la base de datos**, responder **No** (o `Ctrl+C`) y reportar el mensaje completo. Nunca aceptar un reset.
+- Si Prisma devuelve **P3005** («The database schema is not empty»), detenerse y reportar.
+- Un `docker compose stop` no borra datos; `down` sin `-v` tampoco, pero no lo usamos aquí.
+- Antes de cualquier cambio de BD: confirmar que `DATABASE_URL` apunta a `plataforma_app`.
+
+Funciones auxiliares (pegar una vez por sesión de PowerShell):
+
+```powershell
+$compose = 'infra/docker/docker-compose.yml'
+function Invoke-Psql([string]$Db, [string]$Sql) {
+  docker compose -f $compose exec -T db psql -U plataforma -d $Db -v ON_ERROR_STOP=1 -c $Sql
+}
+```
+
+## 2. Por qué una base de datos de aplicación separada (ADR-027)
+
+La imagen PostGIS instala sus extensiones en la base inicial (`plataforma`) al crear el volumen. Eso deja allí `public.spatial_ref_sys` y objetos de `tiger`/`topology`, que **no pertenecen a nuestros modelos**. Prisma Migrate compara la base real con una base «sombra» limpia donde reproduce nuestras migraciones; una base inicial que ya trae objetos genera dudas sobre si se considera vacía (P3005), si hay deriva (drift) y si el diff incluye operaciones sobre esas tablas.
+
+Solución: Prisma administra una **base nueva y vacía (`plataforma_app`)**. Nuestra migración `extensions` instala PostGIS dentro del historial, igual que en la base sombra, de modo que ambas son idénticas por construcción. La base `plataforma` original queda intacta y sin uso.
+
+## 3. Paso 1 — Base de aplicación
+
+**1.1 `[LECTURA]` Confirmar la pertenencia de `spatial_ref_sys` a la extensión y listar bases**
+
+```powershell
+Invoke-Psql plataforma "select c.relname, d.deptype from pg_class c join pg_depend d on d.objid = c.oid and d.classid = 'pg_class'::regclass join pg_extension e on e.oid = d.refobjid where c.relname = 'spatial_ref_sys'"
+Invoke-Psql plataforma "\l"
+```
+Esperado: `spatial_ref_sys` con `deptype = e` (miembro de extensión: PostgreSQL no permite borrarla suelta). `plataforma_app` **no** debe existir todavía; si existe, detenerse y reportar.
+
+**1.2 `[BD]` Crear la base vacía** (reversible: solo se elimina esta base nueva si algo sale mal)
+
+```powershell
+Invoke-Psql plataforma "CREATE DATABASE plataforma_app"
+Invoke-Psql plataforma_app "\dx"
+Invoke-Psql plataforma_app "\dt public.*"
+```
+Esperado: `CREATE DATABASE`; `\dx` solo con `plpgsql`; sin tablas.
+
+**1.3 `[ARCHIVOS]` Apuntar `.env` a la nueva base** — editar `DATABASE_URL` a mano en VS Code (evita problemas de codificación): cambiar el final `/plataforma` por `/plataforma_app`. Luego, verificar sin mostrar secretos:
+
+```powershell
+$line = Get-Content .env | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1
+$u = [Uri]($line -replace '^DATABASE_URL=', '')
+"base={0} host={1} puerto={2}" -f $u.AbsolutePath.TrimStart('/'), $u.Host, $u.Port
+```
+Esperado: `base=plataforma_app host=localhost puerto=5432`.
+
+**1.4 `[LECTURA]` Estado de Prisma**
+
+```powershell
+cd apps\api
+pnpm exec prisma migrate status
+"exit code: $LASTEXITCODE"
+cd ..\..
+```
+Esperado: una migración encontrada (`20261212000000_extensions`), sin aplicar; código 1; **sin P3005 y sin pregunta de reset**.
+
+## 4. Paso 2 — Aplicar la migración de extensiones
+
+**2.1 `[BD]` Aplicación explícita** (`migrate deploy` solo aplica migraciones existentes; no crea ni reinicia nada)
+
+```powershell
+cd apps\api
+pnpm exec prisma migrate deploy
+cd ..\..
+```
+**2.2 `[LECTURA]` Verificar**
+
+```powershell
+Invoke-Psql plataforma_app "\dx"
+Invoke-Psql plataforma_app "select migration_name, finished_at is not null as terminada from _prisma_migrations"
+```
+Esperado: `postgis`, `pg_trgm`, `unaccent`, `btree_gist` (y `plpgsql`); una fila `20261212000000_extensions` terminada. Aparece además `spatial_ref_sys` en `public`: es parte de PostGIS.
+
+## 5. Paso 3 — Migración `foundation`
+
+**3.1 `[ARCHIVOS]` Crear sin aplicar**
+
+```powershell
+cd apps\api
+pnpm exec prisma migrate dev --create-only --name foundation
+cd ..\..
+```
+Si Prisma pregunta por un reset o detecta deriva: **responder No**, copiar el mensaje y detenerse. La carpeta nueva debe ordenarse después de `20261212000000_extensions` (su prefijo UTC es posterior).
+
+**3.2 `[LECTURA]` Inspeccionar el SQL antes de aplicarlo**
+
+```powershell
+$mig = Get-ChildItem apps\api\prisma\migrations -Directory | Where-Object Name -like '*_foundation'
+$mig.Name
+$sql = Get-Content (Join-Path $mig.FullName 'migration.sql')
+"CREATE TYPE: "  + ($sql | Select-String 'CREATE TYPE').Count      # esperado 3
+"CREATE TABLE: " + ($sql | Select-String 'CREATE TABLE').Count     # esperado 8
+"CREATE UNIQUE INDEX: " + @($sql | Select-String 'CREATE UNIQUE INDEX').Count   # esperado 5
+"CREATE INDEX: " + @($sql | Select-String 'CREATE INDEX').Count                  # esperado 4 (no incluye UNIQUE)
+"FOREIGN KEY: " + @($sql | Select-String 'FOREIGN KEY').Count                    # esperado 3
+$sql | Select-String 'geography'                                                 # esperado: city.bounds geography(Polygon,4326)
+# Sentencias prohibidas (esperado: sin salida). `DELETE` solo se busca como sentencia (DELETE FROM) porque las claves foráneas llevan ON DELETE.
+$sql | Select-String -Pattern '^\s*(DROP|TRUNCATE|DELETE\s+FROM|ALTER\s+EXTENSION)|spatial_ref_sys|CREATE\s+EXTENSION'
+```
+**Criterio de aprobación:** 3 tipos, 8 tablas, 5 índices únicos, 4 índices, 3 claves foráneas, la columna `geography` y **ninguna** sentencia `DROP`, `TRUNCATE`, `DELETE FROM`, `ALTER EXTENSION` ni `CREATE EXTENSION`, ni mención de `spatial_ref_sys`. Si aparece alguna, **no aplicar**: enviar el SQL completo. No editar la migración sin revisión.
+
+**3.3 `[BD]` Aplicar y comprobar**
+
+```powershell
+cd apps\api
+pnpm exec prisma migrate dev
+pnpm exec prisma migrate status
+cd ..\..
+```
+Esperado: `Database schema is up to date!` y 2 migraciones aplicadas. Comprobar con `Invoke-Psql plataforma_app "\dt public.*"` que existen las 8 tablas más `_prisma_migrations` y `spatial_ref_sys`. Versionar `migration_lock.toml` y las carpetas de migración.
+
+## 6. Paso 4 — Trigger de auditoría append-only
+
+**4.1 `[ARCHIVOS]` Crear la migración vacía**
+
+```powershell
+cd apps\api
+pnpm exec prisma migrate dev --create-only --name audit_log_immutable
+cd ..\..
+```
+**4.2 `[ARCHIVOS]` Incorporar el SQL.** Opción recomendada: abrir en VS Code `apps\api\prisma\migrations\<fecha>_audit_log_immutable\migration.sql` y pegar debajo del comentario el contenido de `apps\api\prisma\sql\audit_log_immutable.sql`. Alternativa por consola (el archivo creado por Prisma ya contiene un comentario, por lo que no está vacío):
+
+```powershell
+$m = Get-ChildItem apps\api\prisma\migrations -Directory | Where-Object Name -like '*_audit_log_immutable' | Select-Object -First 1
+$file = Join-Path $m.FullName 'migration.sql'
+Get-Content apps\api\prisma\sql\audit_log_immutable.sql -Raw -Encoding UTF8 | Add-Content -Path $file -Encoding UTF8
+Get-Content $file
+```
+**4.3 `[BD]` Aplicar**
+
+```powershell
+cd apps\api
+pnpm exec prisma migrate dev
+pnpm exec prisma migrate status
+cd ..\..
+```
+Esperado: `Database schema is up to date!` con 3 migraciones.
+
+## 7. Paso 5 — Pruebas de la base de datos
+
+Cada prueba debe **fallar** con `audit_log es append-only`. Las dos primeras corren en una sola transacción: al fallar, se revierte también el `INSERT`, así que no queda ninguna fila.
+
+```powershell
+# [BD, se revierte] UPDATE bloqueado
+Invoke-Psql plataforma_app "insert into audit_log(id, actor_type, action, entity_type) values (gen_random_uuid(), 'SYSTEM', 'prueba', 'x'); update audit_log set action = 'y' where action = 'prueba'"
+# [BD, se revierte] DELETE bloqueado
+Invoke-Psql plataforma_app "insert into audit_log(id, actor_type, action, entity_type) values (gen_random_uuid(), 'SYSTEM', 'prueba', 'x'); delete from audit_log where action = 'prueba'"
+# [BD] TRUNCATE bloqueado (la tabla está vacía; el trigger de sentencia igual debe rechazarlo)
+Invoke-Psql plataforma_app "truncate audit_log"
+# [LECTURA] No quedó ninguna fila
+Invoke-Psql plataforma_app "select count(*) from audit_log"      # esperado 0
+# [LECTURA] Extensiones operativas
+Invoke-Psql plataforma_app "select postgis_version(), unaccent('canción')"   # unaccent devuelve cancion
+```
+Si algún `UPDATE`/`DELETE` **no** falla, la fila de prueba queda y el trigger no existe: detenerse y reportar.
+
+## 8. Paso 6 — API local
+
+Terminal A: `pnpm --filter @plataforma/api dev`. Terminal B (usar `curl.exe`; `curl` a secas es un alias de `Invoke-WebRequest`):
+
+```powershell
+curl.exe -i http://localhost:3000/api/v1/health/live
+curl.exe -i http://localhost:3000/api/v1/health/ready
+curl.exe -i -H "Origin: https://malicioso.example" http://localhost:3000/api/v1/health/live
+```
+Esperado: 200 con `x-request-id` y cabeceras de `helmet`; `ready` 200; la tercera **sin** `access-control-allow-origin`.
+
+Prueba con la base caída (**detener, no eliminar**): `docker compose -f $compose stop db`, luego `curl.exe -i http://localhost:3000/api/v1/health/ready` (esperado: 500 `application/problem+json` sin texto de la BD) y `docker compose -f $compose start db`.
+
+## 9. Paso 7 — Imagen Docker
+
+```powershell
+docker build -f infra/docker/api.Dockerfile -t plataforma-api:dev .
+docker run --rm --entrypoint id plataforma-api:dev                       # uid 1000 (node), no root
+docker run --rm --entrypoint sh plataforma-api:dev -c "find / -path '*@visx*' -not -path '/proc/*' 2>/dev/null | head -3"   # sin salida
+$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $secret = [Convert]::ToBase64String($b)
+docker run -d --name api-test -p 3001:3000 -e NODE_ENV=production -e CORS_ORIGINS=http://localhost:5173 -e "SESSION_SECRET=$secret" -e "DATABASE_URL=postgresql://plataforma:plataforma@host.docker.internal:5432/plataforma_app" plataforma-api:dev
+Start-Sleep -Seconds 40
+docker inspect --format '{{.State.Health.Status}}' api-test              # healthy
+curl.exe -i http://localhost:3001/api/v1/health/ready
+docker rm -f api-test                                                     # solo el contenedor de prueba, sin datos
+```
+Si `pnpm deploy` falla durante el build (cambios de pnpm 10), añadir `--legacy` y registrar el cambio.
+
+## 10. Paso 8 — Walking skeleton
+
+Terminal A: `pnpm --filter @plataforma/api dev`. Terminal B: `pnpm --filter @plataforma/web-public dev` → `http://localhost:5173` debe mostrar «API: ok». En la consola del navegador, `document.documentElement.dataset.theme = 'dark'` cambia al tema oscuro. Además, `pnpm build` debe pasar en todo el monorepo.
+
+## 11. Paso 9 — Respaldo y restauración (sin scripts bash)
+
+Los `.sh` del repo requieren Git Bash o WSL. En PowerShell se usa `pg_dump`/`pg_restore` del propio contenedor (versión idéntica al servidor). Este respaldo **no va cifrado**: solo para pruebas locales; el cifrado queda en `scripts/backup-db.sh`.
+
+```powershell
+New-Item -ItemType Directory -Force backups | Out-Null
+docker compose -f $compose exec -T db sh -c "pg_dump -U plataforma -Fc plataforma_app > /tmp/p.dump"      # [LECTURA] sobre la BD
+docker compose -f $compose cp db:/tmp/p.dump backups\p.dump
+Invoke-Psql plataforma "CREATE DATABASE plataforma_restore"                                               # [BD] base de prueba nueva
+docker compose -f $compose cp backups\p.dump db:/tmp/r.dump
+docker compose -f $compose exec -T db pg_restore -U plataforma -d plataforma_restore --no-owner /tmp/r.dump
+Invoke-Psql plataforma_restore "select count(*) from city"                                                # esperado 0 (tabla existe)
+Invoke-Psql plataforma_restore "\dx"
+```
+Limpieza (`[BD]`, solo la base de prueba que creaste arriba; leer el nombre dos veces antes de ejecutar): `Invoke-Psql plataforma "DROP DATABASE plataforma_restore"`. `backups\` está en `.gitignore`.
+
+## 12. Paso 10 — Neon (solo extensiones, sin datos reales)
+
+En una base **nueva y vacía** del plan gratuito, en su editor SQL:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent; CREATE EXTENSION IF NOT EXISTS btree_gist;
+SELECT extname FROM pg_extension ORDER BY 1;
+```
+Si alguna falla, el proveedor no cumple el criterio de ADR-016. Las migraciones del proyecto repiten estas instrucciones sobre una base vacía, igual que en local.
+
+## 13. Paso 11 — CI
+
+Fuera de este procedimiento local: ejecutar el workflow en un repositorio real. El CI usa la misma estrategia (base `plataforma_app` creada vacía antes de `migrate deploy`); **aún no se ha ejecutado**. Fijar las acciones por SHA (Renovate).
+
+## 14. Registro de resultados
+
+| Paso | Resultado | Fecha | Observaciones |
+|---|---|---|---|
+| 1 Base de aplicación | **completado** | 2026-12-12 | `plataforma_app` creada vacía (solo `plpgsql`); `plataforma` intacta; `migrate status` sin P3005 ni reset |
+| 2 Extensiones | **completado** | 2026-12-12 | `migrate deploy` aplicó `20261212000000_extensions`; `postgis`, `pg_trgm`, `unaccent`, `btree_gist` instaladas |
+| 3 Foundation | **completado** | 2026-12-12 | SQL revisado (3 tipos, 8 tablas, 5+4 índices, 3 FK, sin sentencias prohibidas); aplicada; `Database schema is up to date!` |
+| 4 Trigger de auditoría | pendiente | | |
+| 5 Pruebas BD | pendiente | | |
+| 6 API local | pendiente | | |
+| 7 Imagen Docker | pendiente | | |
+| 8 Walking skeleton | pendiente | | |
+| 9 Respaldo/restauración | pendiente | | |
+| 10 Neon | pendiente | | |
+| 11 CI | pendiente | | |

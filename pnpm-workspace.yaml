@@ -1,0 +1,15 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+# Política de cadena de suministro: no instalar versiones publicadas hace menos de 14 días.
+minimumReleaseAge: 20160
+# Solo estos paquetes pueden ejecutar scripts de instalación.
+onlyBuiltDependencies:
+  - '@prisma/client'
+  - '@prisma/engines'
+  - prisma
+  - sharp
+  - esbuild
+# Una sola versión de TypeScript en todo el monorepo (ver ADR-025).
+overrides:
+  typescript: 6.0.3

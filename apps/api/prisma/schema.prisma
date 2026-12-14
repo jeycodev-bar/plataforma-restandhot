@@ -1,0 +1,143 @@
+// Esquema base de la fundación (Fase 4). Los módulos añaden sus tablas en las iteraciones de la Fase 5.
+// Prisma 7: la URL de conexión vive en prisma.config.ts (no en el datasource) y el cliente se genera en src/generated.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum AuthProvider {
+  GOOGLE
+}
+
+enum ActorType {
+  USER
+  SYSTEM
+}
+
+model Region {
+  id          String   @id @db.Uuid
+  countryCode String   @map("country_code") @db.Char(2)
+  name        String
+  slug        String
+  cities      City[]
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([countryCode, slug])
+  @@map("region")
+}
+
+model City {
+  id            String   @id @db.Uuid
+  regionId      String   @map("region_id") @db.Uuid
+  region        Region   @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  name          String
+  slug          String
+  timezone      String // IANA, p. ej. America/Lima
+  currency      String   @db.Char(3)
+  defaultLocale String   @default("es") @map("default_locale")
+  // Polígono de la ciudad (geography). Se consulta con SQL parametrizado (ADR-006).
+  bounds        Unsupported("geography(Polygon,4326)")?
+  isActive      Boolean  @default(false) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([regionId, slug])
+  @@map("city")
+}
+
+model User {
+  id              String         @id @db.Uuid
+  email           String
+  // Email en minúsculas y recortado; la unicidad se garantiza sobre este campo (portable, sin extensión).
+  emailNormalized String         @unique @map("email_normalized")
+  emailVerifiedAt DateTime?      @map("email_verified_at") @db.Timestamptz(6)
+  passwordHash    String?        @map("password_hash")
+  displayName     String         @map("display_name")
+  locale          String         @default("es")
+  status          UserStatus     @default(ACTIVE)
+  identities      AuthIdentity[]
+  sessions        Session[]
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  @@map("user")
+}
+
+model AuthIdentity {
+  id              String       @id @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  user            User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  provider        AuthProvider
+  providerSubject String       @map("provider_subject")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([provider, providerSubject])
+  @@unique([userId, provider])
+  @@map("auth_identity")
+}
+
+model Session {
+  idHash        String    @id @map("id_hash")
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+  mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(6)
+  ipHash        String?   @map("ip_hash")
+  userAgent     String?   @map("user_agent")
+
+  @@index([userId, revokedAt])
+  @@map("session")
+}
+
+model AuditLog {
+  id              String    @id @db.Uuid
+  occurredAt      DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorId         String?   @map("actor_id") @db.Uuid
+  actorType       ActorType @map("actor_type")
+  action          String
+  entityType      String    @map("entity_type")
+  entityId        String?   @map("entity_id")
+  establishmentId String?   @map("establishment_id") @db.Uuid
+  before          Json?
+  after           Json?
+  reason          String?
+  ipHash          String?   @map("ip_hash")
+  requestId       String?   @map("request_id")
+
+  @@index([establishmentId, occurredAt(sort: Desc)])
+  @@index([actorId, occurredAt(sort: Desc)])
+  @@map("audit_log")
+}
+
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  @@index([processedAt, createdAt])
+  @@map("outbox_event")
+}
+
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("app_setting")
+}

@@ -1,0 +1,32 @@
+# Desarrollo local. Imágenes verificadas el 2026-12-12 (ver docs/decisions/026-almacenamiento-objetos-local.md).
+# Para mayor reproducibilidad se pueden fijar además por digest: `docker compose pull && docker compose images --digests`.
+name: plataforma
+
+services:
+  db:
+    # Tag documentado como recomendado en https://github.com/postgis/docker-postgis (PostgreSQL 17, PostGIS 3.5.x).
+    # Volumen en /var/lib/postgresql/data (ruta clásica; PostgreSQL 18+ cambió a /var/lib/postgresql).
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: plataforma
+      POSTGRES_PASSWORD: plataforma
+      POSTGRES_DB: plataforma
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plataforma -d plataforma"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    # Tag exacto publicado en Docker Hub (axllent/mailpit v1.29.3, con más de 14 días de antigüedad). La imagen trae healthcheck propio.
+    image: axllent/mailpit:v1.29.3
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+
+volumes:
+  pgdata: {}
+
+# Almacenamiento de objetos S3-compatible: NO se incluye todavía.
+# MinIO retiró sus imágenes de Docker Hub y Quay (ADR-026). Se elegirá el emulador local al iniciar el módulo Media
+# (Fase 5, iteración 3), verificando imagen oficial y etiqueta vigentes en ese momento.

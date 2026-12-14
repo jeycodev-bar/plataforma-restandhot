@@ -1,0 +1,5 @@
+# Áreas sensibles: revisión obligatoria (ajustar a usuarios reales del equipo)
+/apps/api/src/modules/iam/            @OWNER_SEGURIDAD
+/apps/api/src/modules/audit/          @OWNER_SEGURIDAD
+/apps/api/prisma/                     @OWNER_DATOS
+/.github/                             @OWNER_PLATAFORMA

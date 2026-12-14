@@ -1,0 +1,33 @@
+{
+  "name": "plataforma",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "lint": "eslint .",
+    "format": "prettier --check .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "deps:check": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "contrast": "node scripts/check-contrast.mjs",
+    "db:migrate": "pnpm --filter @plataforma/api prisma migrate deploy",
+    "db:backup": "bash scripts/backup-db.sh",
+    "deps:stable": "node scripts/check-stable-deps.mjs"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
+    "husky": "^9.1.7",
+    "prettier": "^3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
