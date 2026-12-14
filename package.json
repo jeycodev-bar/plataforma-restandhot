@@ -2,6 +2,7 @@
   "name": "plataforma",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.28.2",
   "engines": {
     "node": ">=24"
   },
@@ -16,7 +17,10 @@
     "contrast": "node scripts/check-contrast.mjs",
     "db:migrate": "pnpm --filter @plataforma/api prisma migrate deploy",
     "db:backup": "bash scripts/backup-db.sh",
-    "deps:stable": "node scripts/check-stable-deps.mjs"
+    "deps:stable": "node scripts/check-stable-deps.mjs",
+    "test:scripts": "node --test scripts/validate-lib.test.mjs scripts/validate-checks.test.mjs",
+    "pin:pnpm": "node scripts/pin-pnpm.mjs",
+    "validate:phase4": "node scripts/validate-phase4.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

@@ -1,8 +1,16 @@
+import { resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client.js';
 import { loadEnv } from './platform/config/env.js';
+import { loadDotenvFile } from './platform/config/load-dotenv.js';
 import { createApp } from './platform/http/app.js';
 import { createLogger } from './platform/logging/logger.js';
+
+// En desarrollo, el .env de la raíz del monorepo alimenta la configuración (el entorno real tiene prioridad).
+// En producción las variables vienen del entorno del contenedor y no se lee ningún archivo.
+if (process.env.NODE_ENV !== 'production') {
+  loadDotenvFile(resolve(import.meta.dirname, '../../../.env'));
+}
 
 const env = loadEnv();
 const logger = createLogger(env);
