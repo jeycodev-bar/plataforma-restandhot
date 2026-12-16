@@ -9,3 +9,5 @@ coverage/
 playwright-report/
 test-results/
 backups/
+apps/api/src/generated/
+.validation/

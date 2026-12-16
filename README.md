@@ -3,7 +3,7 @@
 Monorepo (pnpm) de un monolito modular: API Express + PostgreSQL/PostGIS y tres SPAs React
 (`web-public`, `web-business`, `web-admin`). Marca provisional: vive en `packages/ui/src/tokens.css`.
 
-> **Estado: fundación (Fase 4) generada, aún NO instalada ni ejecutada.** Ver `docs/operations/first-run.md`.
+> **Estado: fundación (Fase 4) instalada y con base de datos migrada; falta ejecutar la validación integral (`pnpm validate:phase4`).** Ver `docs/operations/first-run.md`.
 
 ## Arranque rápido (entorno con red)
 
@@ -17,16 +17,18 @@ pnpm --filter @plataforma/api exec prisma generate
 pnpm dev
 ```
 
+Validación integral (código, BD, API, SPA, Docker, respaldo) en una sola pasada: `node scripts/pin-pnpm.mjs` (una vez) y `pnpm validate:phase4`.
+
 ## Estructura
 
-| Ruta | Contenido |
-|---|---|
-| `apps/api` | Monolito modular (`src/modules/*`) + `platform/` (config, errores, logging, http) + worker |
-| `apps/web-*` | SPAs Vite + React (esqueletos) |
-| `packages/contracts` | Contratos Zod de la API pública: **único código compartido** cliente/servidor |
-| `packages/ui` | Tokens del sistema de diseño y, luego, componentes |
-| `infra/docker` | Dockerfile de la API y Compose de desarrollo |
-| `docs/` | Arquitectura, ADR y operación |
+| Ruta                 | Contenido                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `apps/api`           | Monolito modular (`src/modules/*`) + `platform/` (config, errores, logging, http) + worker |
+| `apps/web-*`         | SPAs Vite + React (esqueletos)                                                             |
+| `packages/contracts` | Contratos Zod de la API pública: **único código compartido** cliente/servidor              |
+| `packages/ui`        | Tokens del sistema de diseño y, luego, componentes                                         |
+| `infra/docker`       | Dockerfile de la API y Compose de desarrollo                                               |
+| `docs/`              | Arquitectura, ADR y operación                                                              |
 
 ## Reglas que se verifican en CI
 

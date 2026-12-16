@@ -3,3 +3,5 @@ pnpm-lock.yaml
 **/coverage
 **/generated
 **/node_modules
+.validation
+backups

@@ -1,7 +1,12 @@
 /** Reglas de arquitectura verificadas en CI (ver docs/architecture/module-rules.md). */
 module.exports = {
   forbidden: [
-    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
+    {
+      name: 'no-circular',
+      severity: 'error',
+      from: { pathNot: '^apps/api/src/generated/prisma/' },
+      to: { circular: true },
+    },
     {
       name: 'modules-only-via-index',
       comment: 'Un módulo solo puede importar de otro a través de su index.ts',

@@ -1,0 +1,6 @@
+# Falso positivo revisado el 2026-12-14 (PR #1, CI / security).
+# scripts/validate-lib.test.mjs, linea 33: valores sinteticos de una prueba unitaria de redact().
+# No corresponden a credenciales reales.
+# La excepcion es por huella: no desactiva reglas ni excluye rutas.
+57d30e665a089cb716412e68f38a175593983772:scripts/validate-lib.test.mjs:generic-api-key:33
+6e64d7109555d88553305f29f1908313d98c5a6c:.gitleaksignore:generic-api-key:3
