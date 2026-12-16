@@ -1,5 +1,5 @@
 # Falso positivo revisado el 2026-12-14 (PR #1, CI / security).
-# scripts/validate-lib.test.mjs, línea 33: literales sintéticos de la prueba unitaria de redact()
-# ('SESSION_SECRET=abcdef123456' y 'clave-larga'). No corresponden a ninguna credencial real.
-# La entrada es por huella (commit + archivo + regla + línea): no desactiva la regla ni excluye rutas.
+# scripts/validate-lib.test.mjs, linea 33: valores sinteticos de una prueba unitaria de redact().
+# No corresponden a credenciales reales.
+# La excepcion es por huella: no desactiva reglas ni excluye rutas.
 57d30e665a089cb716412e68f38a175593983772:scripts/validate-lib.test.mjs:generic-api-key:33
