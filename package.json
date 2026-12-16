@@ -3,6 +3,12 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.2",
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "7.1.1",
+      "effect": "3.22.1"
+    }
+  },
   "engines": {
     "node": ">=24"
   },
