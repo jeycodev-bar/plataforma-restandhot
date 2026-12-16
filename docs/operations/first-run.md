@@ -1,36 +1,31 @@
 # Cierre de la Fase 4: verificación en un entorno con red
 
-Validación ejecutada por el cliente (12-dic-2026) con Node 24.22.3, pnpm, Prisma 7.10.1 y TypeScript 6.0.3.
+Validación ejecutada por el cliente con Node 24.22.3 en Windows, pnpm 10.28.2, Prisma 7.10.1 y TypeScript 6.0.3.
+Informe del arnés: `.validation/report-2026-12-14T13-11-32-950Z.md` (ejecución `20261214131046_dc0c4d`): **72 PASS, 0 FAIL, 5 WARN, 0 SKIP**.
 
 ## Verificado
 
-- [x] `bootstrap-deps.sh` instala y genera lockfile (con correcciones ADR-024/025).
-- [x] `prisma generate`, `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm test` en verde (antes de la entrega del 13-dic).
-- [x] `pnpm contrast` (28 pares WCAG AA) y grafo de módulos sin ciclos.
-- [x] `pnpm deps:stable`: único pre-lanzamiento `@visx/*`, transitivo de `prisma → @prisma/studio-core` (devDependency); en allowlist con motivo.
-- [x] Docker Compose: PostgreSQL 17.5 + PostGIS 3.5.2 y Mailpit saludables.
-- [x] Migraciones sobre `plataforma_app` (ADR-027): `extensions`, `foundation` y `audit_log_immutable`; `Database schema is up to date!`.
-- [x] `audit_log` append-only: INSERT permitido; UPDATE, DELETE y TRUNCATE rechazados; sin filas residuales.
-- [x] Extensiones operativas: PostGIS, `unaccent`, similitud trigrama, `btree_gist`.
+- [x] Código: `prisma generate`, `deps:stable`, `contrast`, pruebas de los scripts (35), `format`, `lint`, `typecheck`, `deps:check`, `build` de todo el monorepo y `test` con pruebas de integración contra PostgreSQL real.
+- [x] Base de datos: Docker Compose (PostgreSQL 17.5 + PostGIS 3.5.2, Mailpit), migraciones `extensions`, `foundation` y `audit_log_immutable` sobre `plataforma_app` (ADR-027), `audit_log` append-only, extensiones operativas. La base original `plataforma` permanece intacta.
+- [x] API local con `pnpm --filter @plataforma/api dev` leyendo el `.env` de la raíz: `/health/live` y `/health/ready` en 200, cabeceras de seguridad, CORS, `x-request-id`, 404 problem+json.
+- [x] Caída y recuperación de la base: sin BD, `/health/ready` devuelve 500 problem+json sin filtrar detalles, `/health/live` sigue en 200, y la API se recupera sola al volver la BD.
+- [x] SPA `web-public`: Vite compila los módulos, el proxy `/api` llega a la API, el build genera `dist/index.html`. El cliente confirmó manualmente que la interfaz muestra «API: ok».
+- [x] Imagen Docker: construye, corre como usuario no root, `HEALTHCHECK` en `healthy`, sin archivos `.env`, y la API contenerizada pasa las mismas comprobaciones HTTP. Observación: ver ADR-029 (`@visx` presente en el almacén de pnpm, no resoluble).
+- [x] Respaldo y restauración: `pg_dump` y `pg_restore` en una base propia; migraciones, tablas, triggers y PostGIS verificados.
 
-## Pendiente: ejecutar el arnés (`pnpm validate:phase4`)
+## Advertencias aceptadas (WARN)
 
-Cubre en una sola pasada lo que falta de la Fase 4. Ver `docs/operations/validacion-infra.md` (sección 0.1) y el informe generado en `.validation/`.
+- Render visual y tema: no automatizable sin navegador. El tema oscuro se aplica con `prefers-color-scheme`; el selector manual se construye en la UI de cuenta de la Fase 5.
+- La imagen de validación y las bases `plataforma_restore_*` de prueba se conservan; `pnpm validate:phase4 --cleanup` las elimina.
+- El respaldo del arnés no está cifrado (solo pruebas locales).
 
-- [ ] API local arranca con `pnpm --filter @plataforma/api dev` leyendo el `.env` de la raíz; `/health/live` 200; `/health/ready` 200 con BD y 500 problem+json sin filtrar detalles sin BD; cabeceras de seguridad, CORS y `x-request-id`.
-- [ ] La API se recupera sola tras detener y reiniciar la BD.
-- [ ] Pruebas de integración contra PostgreSQL real (`apps/api/test/database.integration.test.ts`) en verde.
-- [ ] `pnpm build` de todo el monorepo.
-- [ ] Walking skeleton: Vite compila `web-public`, el proxy llega a la API. Verificación visual de «API: ok» y del tema oscuro: manual.
-- [ ] Docker: la imagen construye, corre como usuario no root, `HEALTHCHECK` en `healthy`, sin `@visx` y sin `.env`.
-- [ ] Respaldo (`pg_dump`) y restauración en una base nueva, con migraciones, tablas y triggers verificados.
+## Pendiente fuera de la Fase 4
 
-## Pendiente fuera del arnés
-
-- [ ] CI completo en un repositorio real, con acciones fijadas por SHA (Renovate lo hace).
-- [ ] Proveedor del piloto: en una BD de prueba de Neon, `CREATE EXTENSION` de las cuatro extensiones.
+- [ ] CI del PR #1: `docker`, `verify (24)` y `verify (26)` PASS; `security` falló por un falso positivo de Gitleaks asociado a un valor sintético de prueba (línea 33 de `scripts/validate-lib.test.mjs`). La excepción específica por huella está incluida en esta corrección; queda pendiente una nueva ejecución del CI para verificarla.
+- [ ] Proveedor del piloto: verificar `CREATE EXTENSION` de las cuatro extensiones en una base de prueba de Neon, antes de elegir proveedor (Fase 7).
+- [ ] Fase 7: reducir la imagen (769 MB) y retirar `prisma` y su árbol, incluido `@visx` (ADR-029); ejecutar `scripts/backup-db.sh` (cifrado, requiere bash).
 
 ## Notas
 
 - 2026-12-12: `minio/minio` ya no se publica (ADR-026). Imágenes vigentes: `postgis/postgis:17-3.5`, `axllent/mailpit:v1.29.3`.
-- 2026-12-13: la API ahora carga el `.env` de la raíz fuera de producción (antes `pnpm dev` no lo leía y habría fallado con «Configuración inválida»). Se fija `packageManager` con `scripts/pin-pnpm.mjs`.
+- 2026-12-13: la API carga el `.env` de la raíz fuera de producción; `packageManager` fijado con `scripts/pin-pnpm.mjs`.

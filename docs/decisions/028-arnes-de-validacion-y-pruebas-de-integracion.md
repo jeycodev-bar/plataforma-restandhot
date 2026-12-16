@@ -1,6 +1,6 @@
 # ADR-028: Arnés de validación automatizado y pruebas de integración no destructivas
 
-- Estado: propuesta incluida en la entrega del 2026-12-13
+- Estado: aprobado y validado en ejecución real el 2026-12-14 (72 PASS, 0 FAIL)
 
 ## Contexto
 

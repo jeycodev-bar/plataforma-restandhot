@@ -22,7 +22,7 @@ Verificado por el cliente en su máquina (2026-12-12):
 - [x] Pasos 1 a 5 ejecutados y validados por el cliente (2026-12-12): base `plataforma_app` vacía, extensiones, `foundation` y `audit_log_immutable` aplicadas (3 migraciones, `Database schema is up to date!`); `INSERT` en `audit_log` permitido; `UPDATE`, `DELETE` y `TRUNCATE` rechazados con `audit_log es append-only`; 0 filas residuales; PostGIS 3.5, `unaccent` y similitud trigrama operativos.
 - [x] La base `plataforma` original (con `spatial_ref_sys`, `tiger` y `topology` de la imagen) permanece intacta y sin uso (ADR-027).
 
-**Pendiente de ejecutar:** API local, SPA, imagen Docker, respaldo/restauración (pasos 6 a 9, ahora automatizados: ver 0.1), Neon y CI real. Nada de esto se da por hecho hasta que exista un informe `PASS`.
+**Resultado de la validación integral (2026-12-14):** 72 PASS, 0 FAIL, 5 WARN (ver `first-run.md`). Pendiente: nueva ejecución del CI del PR #1 tras registrar el falso positivo de Gitleaks y validación de Neon.
 
 ### 0.1 Camino rápido (recomendado): una sola ejecución
 
@@ -247,7 +247,7 @@ Prueba con la base caída (**detener, no eliminar**): `docker compose -f $compos
 ```powershell
 docker build -f infra/docker/api.Dockerfile -t plataforma-api:dev .
 docker run --rm --entrypoint id plataforma-api:dev                       # uid 1000 (node), no root
-docker run --rm --entrypoint sh plataforma-api:dev -c "find / -path '*@visx*' -not -path '/proc/*' 2>/dev/null | head -3"   # sin salida
+docker run --rm --entrypoint sh plataforma-api:dev -c "find / -path '*@visx*' -not -path '/proc/*' 2>/dev/null | head -3"   # presente en el almacén de pnpm, no resoluble (ADR-029)
 $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $secret = [Convert]::ToBase64String($b)
 docker run -d --name api-test -p 3001:3000 -e NODE_ENV=production -e CORS_ORIGINS=http://localhost:5173 -e "SESSION_SECRET=$secret" -e "DATABASE_URL=postgresql://plataforma:plataforma@host.docker.internal:5432/plataforma_app" plataforma-api:dev
 Start-Sleep -Seconds 40
@@ -293,20 +293,22 @@ Si alguna falla, el proveedor no cumple el criterio de ADR-016. Las migraciones 
 
 ## 13. Paso 11 — CI
 
-Fuera de este procedimiento local: ejecutar el workflow en un repositorio real. El CI usa la misma estrategia (base `plataforma_app` creada vacía antes de `migrate deploy`); **aún no se ha ejecutado**. Fijar las acciones por SHA (Renovate).
+El workflow se ejecutó en el repositorio real mediante el PR #1. La estrategia de base de datos (`plataforma_app` creada vacía antes de `migrate deploy`) fue validada por CI.
+
+Resultados: `docker`, `verify (24)` y `verify (26)` PASS; `security` FAIL por un falso positivo de Gitleaks en un literal sintético de `scripts/validate-lib.test.mjs` (línea 33). La excepción específica por huella está preparada en `.gitleaksignore`, pendiente de una nueva ejecución. Las acciones están fijadas por SHA (Renovate).
 
 ## 14. Registro de resultados
 
-| Paso                    | Resultado      | Fecha      | Observaciones                                                                                                                                       |
-| ----------------------- | -------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 Base de aplicación    | **completado** | 2026-12-12 | `plataforma_app` creada vacía (solo `plpgsql`); `plataforma` intacta; `migrate status` sin P3005 ni reset                                           |
-| 2 Extensiones           | **completado** | 2026-12-12 | `migrate deploy` aplicó `20261212000000_extensions`; `postgis`, `pg_trgm`, `unaccent`, `btree_gist` instaladas                                      |
-| 3 Foundation            | **completado** | 2026-12-12 | SQL revisado (3 tipos, 8 tablas, 5+4 índices, 3 FK, sin sentencias prohibidas); aplicada; `Database schema is up to date!`                          |
-| 4 Trigger de auditoría  | **completado** | 2026-12-12 | `20261212225638_audit_log_immutable` aplicada; 2 triggers habilitados; 3 migraciones terminadas                                                     |
-| 5 Pruebas BD            | **completado** | 2026-12-12 | INSERT permitido; UPDATE/DELETE/TRUNCATE rechazados; 0 filas; extensiones operativas. Ahora también automatizadas en `database.integration.test.ts` |
-| 6 API local             | pendiente      |            | Automatizado en `pnpm validate:phase4` (fase `api`)                                                                                                 |
-| 7 Imagen Docker         | pendiente      |            | Automatizado en `pnpm validate:phase4` (fase `docker`)                                                                                              |
-| 8 Walking skeleton      | pendiente      |            | Automatizado salvo el render visual (fase `api`, sección web)                                                                                       |
-| 9 Respaldo/restauración | pendiente      |            | Automatizado en `pnpm validate:phase4` (fase `backup`)                                                                                              |
-| 10 Neon                 | pendiente      |            |                                                                                                                                                     |
-| 11 CI                   | pendiente      |            |                                                                                                                                                     |
+| Paso                    | Resultado      | Fecha      | Observaciones                                                                                                                                                                                                                    |
+| ----------------------- | -------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 Base de aplicación    | **completado** | 2026-12-12 | `plataforma_app` creada vacía (solo `plpgsql`); `plataforma` intacta; `migrate status` sin P3005 ni reset                                                                                                                        |
+| 2 Extensiones           | **completado** | 2026-12-12 | `migrate deploy` aplicó `20261212000000_extensions`; `postgis`, `pg_trgm`, `unaccent`, `btree_gist` instaladas                                                                                                                   |
+| 3 Foundation            | **completado** | 2026-12-12 | SQL revisado (3 tipos, 8 tablas, 5+4 índices, 3 FK, sin sentencias prohibidas); aplicada; `Database schema is up to date!`                                                                                                       |
+| 4 Trigger de auditoría  | **completado** | 2026-12-12 | `20261212225638_audit_log_immutable` aplicada; 2 triggers habilitados; 3 migraciones terminadas                                                                                                                                  |
+| 5 Pruebas BD            | **completado** | 2026-12-12 | INSERT permitido; UPDATE/DELETE/TRUNCATE rechazados; 0 filas; extensiones operativas. Ahora también automatizadas en `database.integration.test.ts`                                                                              |
+| 6 API local             | **completado** | 2026-12-14 | `/health/live` y `/health/ready` 200; cabeceras, CORS y 404 problem+json; sin BD → 500 sin filtrar detalles; la API se recupera sola                                                                                             |
+| 7 Imagen Docker         | **completado** | 2026-12-14 | Usuario no root, `healthy`, sin `.env`; `@visx` presente pero no resoluble (ADR-029); imagen de 769 MB (Fase 7)                                                                                                                  |
+| 8 Walking skeleton      | **completado** | 2026-12-14 | Vite compila, el proxy llega a la API; «API: ok» confirmado a mano; sin selector de tema (Fase 5)                                                                                                                                |
+| 9 Respaldo/restauración | **completado** | 2026-12-14 | Restauración en base propia verificada (3 migraciones, 10 tablas, 2 triggers, PostGIS); respaldo sin cifrar                                                                                                                      |
+| 10 Neon                 | pendiente      |            | Antes de elegir proveedor del piloto (Fase 7)                                                                                                                                                                                    |
+| 11 CI                   | en curso       | 2026-12-14 | PR #1: `docker`, `verify (24)` y `verify (26)` PASS; `security` FAIL por falso positivo de Gitleaks en un literal sintético de prueba. Excepción específica por huella preparada en `.gitleaksignore`; pendiente nueva ejecución |

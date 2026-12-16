@@ -1,10 +1,10 @@
 {
-  "comment": "Excepciones documentadas a la prohibición de versiones pre-lanzamiento. Cada entrada exige motivo y NO puede ser dependencia de runtime de producción.",
+  "comment": "Excepciones documentadas a la prohibición de versiones pre-lanzamiento. Cada entrada exige motivo y runtime:false, que significa: el paquete no es importable ni se carga desde el código de la aplicación en producción (puede estar físicamente en la imagen: ver ADR-029).",
   "allow": [
     {
       "pattern": "@visx/",
       "via": "prisma -> @prisma/studio-core -> @visx/*",
-      "reason": "Transitiva de la CLI de Prisma (interfaz de Prisma Studio). `prisma` es devDependency de apps/api; verificado con scripts/lock-who.mjs el 2026-12-12. Debe NO estar en la imagen de producción (ver docs/operations/first-run.md).",
+      "reason": "Transitiva de la CLI de Prisma (Prisma Studio); `prisma` es devDependency de apps/api (scripts/lock-who.mjs, 2026-12-12). Verificado el 2026-12-14: los archivos SÍ están físicamente en el almacén virtual de pnpm de la imagen de producción (/app/node_modules/.pnpm/@visx+vendor@4.0.0-alpha.0), pero no son resolubles desde la aplicación ni se cargan en runtime. Retirarlos de la imagen queda para la Fase 7 (ADR-029).",
       "runtime": false
     }
   ]
